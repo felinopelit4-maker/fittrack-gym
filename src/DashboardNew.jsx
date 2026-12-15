@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 
@@ -272,12 +273,15 @@ td {
 
 .member-search {
   max-width: 400px;
+  margin-bottom: 12px;
+}
+
+.member-filter {
+  max-width: 200px;
   margin-bottom: 20px;
 }
 
-.member-edit {
-  min-width: 150px;
-}
+.member-edit { min-width: 150px; }
 
 .secondary {
   background: #29252c;
@@ -287,6 +291,37 @@ td {
   padding: 10px 13px;
   font-size: 12px;
   margin-left: 6px;
+}
+
+.member-page {
+  min-height: 100vh;
+  background: #0b0b0f;
+  padding: 30px;
+  font-family: Arial, sans-serif;
+}
+
+.member-card {
+  max-width: 650px;
+  margin: 45px auto;
+  padding: 35px;
+  background: #15151b;
+  border: 1px solid #29252c;
+  border-radius: 14px;
+}
+
+.member-card h1 {
+  color: #ed303b;
+  font-size: 28px;
+}
+
+.member-card p {
+  color: #aaa;
+  line-height: 1.7;
+}
+
+.member-email {
+  color: white !important;
+  font-weight: bold;
 }
 
 @media(max-width: 900px) {
@@ -312,10 +347,12 @@ td {
   .stat { padding: 14px; }
   .stat-value { font-size: 23px; }
   .topbar { align-items: flex-start; }
+  .member-page { padding: 15px; }
+  .member-card { padding: 22px; margin: 25px auto; }
 }
 `;
 
-export default function DashboardNew() {
+export default function DashboardNew({ onLogout }) {
   const [active, setActive] = useState("Overview");
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -326,6 +363,7 @@ export default function DashboardNew() {
   const [success, setSuccess] = useState("");
 
   const [searchMember, setSearchMember] = useState("");
+  const [memberStatusFilter, setMemberStatusFilter] = useState("all");
   const [editingMember, setEditingMember] = useState(null);
   const [editContact, setEditContact] = useState("");
   const [showAddMember, setShowAddMember] = useState(false);
@@ -340,20 +378,25 @@ export default function DashboardNew() {
   const [enrollMemberId, setEnrollMemberId] = useState("");
   const [enrollPlanId, setEnrollPlanId] = useState("");
   const [enrollStartDate, setEnrollStartDate] = useState(getLocalDate);
+
   async function handleLogout() {
-  setError("");
-  setSuccess("");
+    if (onLogout) {
+      await onLogout();
+      return;
+    }
 
-  const { error } = await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
 
-  if (error) {
-    setError("Logout failed: " + error.message);
+    if (error) {
+      setError("Logout failed: " + error.message);
+    }
   }
-}
 
   async function loadDashboard() {
     setLoading(true);
     setError("");
+    setProfile(null);
+    setData({});
 
     try {
       const { data: authData, error: authError } =
@@ -376,13 +419,21 @@ export default function DashboardNew() {
 
       if (profileError) throw profileError;
 
-      if (!profileData || profileData.role !== "admin") {
-        throw new Error(
-          "Admin access lang ang puwedeng gumamit ng dashboard."
-        );
+      if (!profileData) {
+        throw new Error("Walang profile na makita para sa account na ito.");
       }
 
       setProfile(profileData);
+
+      // MEMBER: Huwag i-load ang admin tables.
+      if (profileData.role === "member") {
+        return;
+      }
+
+      // OTHER ROLES: Walang access sa Admin Dashboard.
+      if (profileData.role !== "admin") {
+        throw new Error("Walang pahintulot ang account na ito.");
+      }
 
       const [results, { data: profiles, error: profilesError }] =
         await Promise.all([
@@ -529,7 +580,6 @@ export default function DashboardNew() {
   async function saveMemberContact(member) {
     setError("");
     setSuccess("");
-
     setSaving(true);
 
     try {
@@ -544,7 +594,6 @@ export default function DashboardNew() {
 
       setEditingMember(null);
       setEditContact("");
-
       setSuccess("Member contact number successfully updated!");
 
       await loadDashboard();
@@ -582,6 +631,7 @@ export default function DashboardNew() {
         });
 
       if (inviteError) throw inviteError;
+
       if (inviteData?.error) {
         throw new Error(inviteData.error);
       }
@@ -624,11 +674,16 @@ export default function DashboardNew() {
   const filteredMembers = (data.members || []).filter((member) => {
     const search = searchMember.toLowerCase();
 
-    return (
+    const matchesSearch =
       String(member.full_name || "").toLowerCase().includes(search) ||
       String(member.email || "").toLowerCase().includes(search) ||
-      String(member.contact_number || "").toLowerCase().includes(search)
-    );
+      String(member.contact_number || "").toLowerCase().includes(search);
+
+    const matchesStatus =
+      memberStatusFilter === "all" ||
+      String(member.status || "").toLowerCase() === memberStatusFilter;
+
+    return matchesSearch && matchesStatus;
   });
 
   const stats = [
@@ -654,6 +709,123 @@ export default function DashboardNew() {
     },
   ];
 
+  // LOADING SCREEN
+  if (loading) {
+    return (
+      <>
+        <style>{styles}</style>
+        <div className="loading" style={{ padding: 40 }}>
+          Loading FitTrack...
+        </div>
+      </>
+    );
+  }
+
+  // PROFILE ERROR SCREEN
+  if (!profile) {
+    return (
+      <>
+        <style>{styles}</style>
+        <div className="member-page">
+          <section className="member-card">
+            <div className="eyebrow">FITTRACK ACCOUNT</div>
+            <h1>Unable to load account</h1>
+            <div className="error">
+              {error || "Hindi ma-load ang account profile."}
+            </div>
+            <button className="refresh" onClick={loadDashboard}>
+              Try Again
+            </button>
+            <button
+              className="secondary"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  // MEMBER VIEW
+  if (profile.role === "member") {
+    return (
+      <>
+        <style>{styles}</style>
+
+        <div className="member-page">
+          <div className="logo">
+            FIT<span>TRACK</span>
+          </div>
+
+          <div className="tagline">
+            GYM MANAGEMENT SYSTEM
+          </div>
+
+          <section className="member-card">
+            <div className="eyebrow">FITTRACK MEMBER PORTAL</div>
+
+            <h1>Welcome to FitTrack!</h1>
+
+            <p>
+              Your member account is successfully logged in.
+            </p>
+
+            <p className="member-email">
+              {profile.full_name || user?.email || "Gym Member"}
+            </p>
+
+            <p>{user?.email}</p>
+
+            <span className="status">MEMBER ACCOUNT</span>
+
+            <p>
+              You are logged in as a gym member. Administrator
+              dashboard features are restricted to authorized
+              administrators.
+            </p>
+
+            <button
+              className="refresh"
+              type="button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  // OTHER ROLE: ACCESS DENIED
+  if (profile.role !== "admin") {
+    return (
+      <>
+        <style>{styles}</style>
+        <div className="member-page">
+          <section className="member-card">
+            <div className="eyebrow">FITTRACK ACCOUNT</div>
+            <h1>Access Restricted</h1>
+            <p>
+              Walang pahintulot ang account na ito na buksan
+              ang Admin Dashboard.
+            </p>
+            <button
+              className="refresh"
+              type="button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </section>
+        </div>
+      </>
+    );
+  }
+
+  // ADMIN DASHBOARD
   return (
     <>
       <style>{styles}</style>
@@ -688,18 +860,18 @@ export default function DashboardNew() {
           <div className="menu-label">ACCOUNT</div>
 
           <div style={{ padding: 10 }}>
-  <div className="muted" style={{ marginBottom: 12 }}>
-    Administrator
-  </div>
+            <div className="muted" style={{ marginBottom: 12 }}>
+              Administrator
+            </div>
 
-  <button
-    className="refresh"
-    type="button"
-    onClick={handleLogout}
-  >
-    Logout
-  </button>
-</div>
+            <button
+              className="refresh"
+              type="button"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
+          </div>
         </aside>
 
         <main className="main">
@@ -715,501 +887,500 @@ export default function DashboardNew() {
             <div className="admin">
               <strong>● ADMIN</strong>
               <br />
-              {profile?.full_name || user?.email || "Checking account..."}
+              {profile.full_name || user?.email || "Administrator"}
             </div>
           </header>
 
           {error && <div className="error">{error}</div>}
           {success && <div className="success">{success}</div>}
 
-          {loading ? (
-            <div className="loading">Loading FitTrack data...</div>
-          ) : (
+          {active === "Overview" ? (
             <>
-              {active === "Overview" ? (
-                <>
-                  <div className="grid">
-                    {stats.map((stat) => (
-                      <div className="stat" key={stat.title}>
-                        <div className="panel-head">
-                          <span className="stat-title">{stat.title}</span>
-                          <span className="stat-icon">{stat.icon}</span>
-                        </div>
-                        <div className="stat-value">{stat.value}</div>
-                      </div>
+              <div className="grid">
+                {stats.map((stat) => (
+                  <div className="stat" key={stat.title}>
+                    <div className="panel-head">
+                      <span className="stat-title">{stat.title}</span>
+                      <span className="stat-icon">{stat.icon}</span>
+                    </div>
+                    <div className="stat-value">{stat.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Welcome to FitTrack</h2>
+                  <span className="status">Connected session</span>
+                </div>
+                <p className="muted">
+                  Your administrator dashboard is ready.
+                  Select a section from the sidebar to view
+                  its database records.
+                </p>
+              </section>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>Database Overview</h2>
+                  <button className="refresh" onClick={loadDashboard}>
+                    Refresh Data
+                  </button>
+                </div>
+
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>DATABASE TABLE</th>
+                        <th>RECORDS</th>
+                        <th>STATUS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {menu.filter((item) => item.table).map((item) => (
+                        <tr key={item.table}>
+                          <td>{item.table}</td>
+                          <td>{data[item.table]?.length ?? 0}</td>
+                          <td><span className="status">Loaded</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          ) : active === "Plans" ? (
+            <>
+              <section className="panel">
+                <h2>Add Membership Plan</h2>
+                <p className="muted">
+                  Create a new membership plan for your gym.
+                </p>
+
+                <form className="form-grid" onSubmit={addMembershipPlan}>
+                  <input
+                    type="text"
+                    placeholder="Plan Name"
+                    value={planName}
+                    onChange={(e) => setPlanName(e.target.value)}
+                    required
+                  />
+
+                  <input
+                    type="number"
+                    placeholder="Duration (Days)"
+                    value={planDuration}
+                    onChange={(e) => setPlanDuration(e.target.value)}
+                    min="1"
+                    required
+                  />
+
+                  <input
+                    type="number"
+                    placeholder="Price (₱)"
+                    value={planPrice}
+                    onChange={(e) => setPlanPrice(e.target.value)}
+                    min="0"
+                    step="0.01"
+                    required
+                  />
+
+                  <button className="refresh" type="submit" disabled={saving}>
+                    {saving ? "Saving..." : "Save Membership Plan"}
+                  </button>
+                </form>
+              </section>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Membership Plans</h2>
+                    <div className="muted">
+                      Total plans: {selectedRows.length}
+                    </div>
+                  </div>
+                  <button className="refresh" onClick={loadDashboard}>
+                    Refresh
+                  </button>
+                </div>
+
+                {selectedRows.length === 0 ? (
+                  <div className="empty">No membership plans found.</div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>PLAN NAME</th>
+                          <th>DURATION (DAYS)</th>
+                          <th>PRICE</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedRows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{row.id}</td>
+                            <td>{row.plan_name}</td>
+                            <td>{row.duration_days}</td>
+                            <td>
+                              ₱{Number(row.price).toLocaleString("en-PH", {
+                                minimumFractionDigits: 2,
+                              })}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : active === "Memberships" ? (
+            <>
+              <section className="panel">
+                <h2>Enroll Member</h2>
+                <p className="muted">
+                  Assign a membership plan to an existing gym member.
+                </p>
+
+                <form className="form-grid" onSubmit={enrollMember}>
+                  <select
+                    value={enrollMemberId}
+                    onChange={(e) => setEnrollMemberId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select Member</option>
+                    {(data.members || []).map((member) => (
+                      <option key={member.id} value={member.id}>
+                        {member.full_name} — {member.email}
+                      </option>
                     ))}
+                  </select>
+
+                  <select
+                    value={enrollPlanId}
+                    onChange={(e) => setEnrollPlanId(e.target.value)}
+                    required
+                  >
+                    <option value="">Select Membership Plan</option>
+                    {(data.membership_plans || []).map((plan) => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.plan_name} — ₱{Number(plan.price).toLocaleString("en-PH")} ({plan.duration_days} days)
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    type="date"
+                    value={enrollStartDate}
+                    onChange={(e) => setEnrollStartDate(e.target.value)}
+                    required
+                  />
+
+                  <button className="refresh" type="submit" disabled={saving}>
+                    {saving ? "Enrolling..." : "Enroll Member"}
+                  </button>
+                </form>
+              </section>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Membership Records</h2>
+                    <div className="muted">
+                      Total records: {selectedRows.length}
+                    </div>
+                  </div>
+                  <button className="refresh" onClick={loadDashboard}>
+                    Refresh
+                  </button>
+                </div>
+
+                {selectedRows.length === 0 ? (
+                  <div className="empty">
+                    No membership records found.
+                  </div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>MEMBER</th>
+                          <th>PLAN</th>
+                          <th>START DATE</th>
+                          <th>END DATE</th>
+                          <th>STATUS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedRows.map((row) => {
+                          const member = (data.members || []).find(
+                            (item) => item.id === row.member_id
+                          );
+                          const plan = (data.membership_plans || []).find(
+                            (item) => item.id === row.plan_id
+                          );
+
+                          return (
+                            <tr key={row.id}>
+                              <td>{row.id}</td>
+                              <td>{member?.full_name || `Member #${row.member_id}`}</td>
+                              <td>{plan?.plan_name || `Plan #${row.plan_id}`}</td>
+                              <td>{row.start_date}</td>
+                              <td>{row.end_date}</td>
+                              <td>
+                                <span className="status">{row.status}</span>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          ) : active === "Members" ? (
+            <>
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Member Management</h2>
+                    <div className="muted">
+                      View and manage registered gym members.
+                    </div>
                   </div>
 
-                  <section className="panel">
-                    <div className="panel-head">
-                      <h2>Welcome to FitTrack</h2>
-                      <span className="status">Connected session</span>
-                    </div>
-                    <p className="muted">
-                      Your administrator dashboard is ready.
-                      Select a section from the sidebar to view
-                      its database records.
-                    </p>
-                  </section>
+                  <button className="refresh" onClick={loadDashboard}>
+                    Refresh
+                  </button>
+                </div>
 
-                  <section className="panel">
-                    <div className="panel-head">
-                      <h2>Database Overview</h2>
-                      <button className="refresh" onClick={loadDashboard}>
-                        Refresh Data
-                      </button>
-                    </div>
+                <input
+                  className="member-search"
+                  type="text"
+                  placeholder="Search by name, email, or contact number..."
+                  value={searchMember}
+                  onChange={(e) => setSearchMember(e.target.value)}
+                />
 
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>DATABASE TABLE</th>
-                            <th>RECORDS</th>
-                            <th>STATUS</th>
+                <select
+                  className="member-filter"
+                  value={memberStatusFilter}
+                  onChange={(e) => setMemberStatusFilter(e.target.value)}
+                >
+                  <option value="all">All Statuses</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+
+                <div className="muted" style={{ marginBottom: 15 }}>
+                  Showing {filteredMembers.length} of {(data.members || []).length} members
+                </div>
+
+                {filteredMembers.length === 0 ? (
+                  <div className="empty">No members found.</div>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>FULL NAME</th>
+                          <th>EMAIL</th>
+                          <th>CONTACT NUMBER</th>
+                          <th>JOIN DATE</th>
+                          <th>STATUS</th>
+                          <th>ACTION</th>
+                        </tr>
+                      </thead>
+
+                      <tbody>
+                        {filteredMembers.map((member) => (
+                          <tr key={member.id}>
+                            <td>{member.id}</td>
+                            <td>{member.full_name}</td>
+                            <td>{member.email || "—"}</td>
+
+                            <td>
+                              {editingMember === member.id ? (
+                                <input
+                                  className="member-edit"
+                                  type="tel"
+                                  placeholder="Contact number"
+                                  value={editContact}
+                                  onChange={(e) => setEditContact(e.target.value)}
+                                />
+                              ) : (
+                                member.contact_number || "Not provided"
+                              )}
+                            </td>
+
+                            <td>{member.join_date}</td>
+
+                            <td>
+                              <span className="status">{member.status}</span>
+                            </td>
+
+                            <td>
+                              {editingMember === member.id ? (
+                                <>
+                                  <button
+                                    className="refresh"
+                                    disabled={saving}
+                                    onClick={() => saveMemberContact(member)}
+                                  >
+                                    {saving ? "Saving..." : "Save"}
+                                  </button>
+
+                                  <button
+                                    className="secondary"
+                                    disabled={saving}
+                                    onClick={() => {
+                                      setEditingMember(null);
+                                      setEditContact("");
+                                    }}
+                                  >
+                                    Cancel
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  className="refresh"
+                                  onClick={() => {
+                                    setEditingMember(member.id);
+                                    setEditContact(member.contact_number || "");
+                                    setError("");
+                                    setSuccess("");
+                                  }}
+                                >
+                                  Edit Contact
+                                </button>
+                              )}
+                            </td>
                           </tr>
-                        </thead>
-                        <tbody>
-                          {menu.filter((item) => item.table).map((item) => (
-                            <tr key={item.table}>
-                              <td>{item.table}</td>
-                              <td>{data[item.table]?.length ?? 0}</td>
-                              <td><span className="status">Loaded</span></td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                </>
-              ) : active === "Plans" ? (
-                <>
-                  <section className="panel">
-                    <h2>Add Membership Plan</h2>
-                    <p className="muted">
-                      Create a new membership plan for your gym.
-                    </p>
-
-                    <form className="form-grid" onSubmit={addMembershipPlan}>
-                      <input
-                        type="text"
-                        placeholder="Plan Name"
-                        value={planName}
-                        onChange={(e) => setPlanName(e.target.value)}
-                        required
-                      />
-
-                      <input
-                        type="number"
-                        placeholder="Duration (Days)"
-                        value={planDuration}
-                        onChange={(e) => setPlanDuration(e.target.value)}
-                        min="1"
-                        required
-                      />
-
-                      <input
-                        type="number"
-                        placeholder="Price (₱)"
-                        value={planPrice}
-                        onChange={(e) => setPlanPrice(e.target.value)}
-                        min="0"
-                        step="0.01"
-                        required
-                      />
-
-                      <button className="refresh" type="submit" disabled={saving}>
-                        {saving ? "Saving..." : "Save Membership Plan"}
-                      </button>
-                    </form>
-                  </section>
-
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Membership Plans</h2>
-                        <div className="muted">
-                          Total plans: {selectedRows.length}
-                        </div>
-                      </div>
-                      <button className="refresh" onClick={loadDashboard}>
-                        Refresh
-                      </button>
-                    </div>
-
-                    {selectedRows.length === 0 ? (
-                      <div className="empty">No membership plans found.</div>
-                    ) : (
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>ID</th>
-                              <th>PLAN NAME</th>
-                              <th>DURATION (DAYS)</th>
-                              <th>PRICE</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {selectedRows.map((row) => (
-                              <tr key={row.id}>
-                                <td>{row.id}</td>
-                                <td>{row.plan_name}</td>
-                                <td>{row.duration_days}</td>
-                                <td>
-                                  ₱{Number(row.price).toLocaleString("en-PH", {
-                                    minimumFractionDigits: 2,
-                                  })}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
-                </>
-              ) : active === "Memberships" ? (
-                <>
-                  <section className="panel">
-                    <h2>Enroll Member</h2>
-                    <p className="muted">
-                      Assign a membership plan to an existing gym member.
-                    </p>
-
-                    <form className="form-grid" onSubmit={enrollMember}>
-                      <select
-                        value={enrollMemberId}
-                        onChange={(e) => setEnrollMemberId(e.target.value)}
-                        required
-                      >
-                        <option value="">Select Member</option>
-                        {(data.members || []).map((member) => (
-                          <option key={member.id} value={member.id}>
-                            {member.full_name} — {member.email}
-                          </option>
                         ))}
-                      </select>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
 
-                      <select
-                        value={enrollPlanId}
-                        onChange={(e) => setEnrollPlanId(e.target.value)}
-                        required
-                      >
-                        <option value="">Select Membership Plan</option>
-                        {(data.membership_plans || []).map((plan) => (
-                          <option key={plan.id} value={plan.id}>
-                            {plan.plan_name} — ₱{Number(plan.price).toLocaleString("en-PH")} ({plan.duration_days} days)
-                          </option>
-                        ))}
-                      </select>
+              <section className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h2>Member Registration</h2>
+                    <p className="muted">
+                      Send an invitation to a new member using their email address.
+                    </p>
+                  </div>
 
-                      <input
-                        type="date"
-                        value={enrollStartDate}
-                        onChange={(e) => setEnrollStartDate(e.target.value)}
-                        required
-                      />
+                  <button
+                    className="refresh"
+                    type="button"
+                    onClick={() => {
+                      setShowAddMember((current) => !current);
+                      setError("");
+                      setSuccess("");
+                    }}
+                  >
+                    {showAddMember ? "Close Form" : "Add Member"}
+                  </button>
+                </div>
 
-                      <button className="refresh" type="submit" disabled={saving}>
-                        {saving ? "Enrolling..." : "Enroll Member"}
-                      </button>
-                    </form>
-                  </section>
-
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Membership Records</h2>
-                        <div className="muted">
-                          Total records: {selectedRows.length}
-                        </div>
-                      </div>
-                      <button className="refresh" onClick={loadDashboard}>
-                        Refresh
-                      </button>
-                    </div>
-
-                    {selectedRows.length === 0 ? (
-                      <div className="empty">
-                        No membership records found.
-                      </div>
-                    ) : (
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>ID</th>
-                              <th>MEMBER</th>
-                              <th>PLAN</th>
-                              <th>START DATE</th>
-                              <th>END DATE</th>
-                              <th>STATUS</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {selectedRows.map((row) => {
-                              const member = (data.members || []).find(
-                                (item) => item.id === row.member_id
-                              );
-                              const plan = (data.membership_plans || []).find(
-                                (item) => item.id === row.plan_id
-                              );
-
-                              return (
-                                <tr key={row.id}>
-                                  <td>{row.id}</td>
-                                  <td>{member?.full_name || `Member #${row.member_id}`}</td>
-                                  <td>{plan?.plan_name || `Plan #${row.plan_id}`}</td>
-                                  <td>{row.start_date}</td>
-                                  <td>{row.end_date}</td>
-                                  <td>
-                                    <span className="status">{row.status}</span>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
-                </>
-              ) : 
-              active === "Members" ? (
-                <>
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Member Management</h2>
-                        <div className="muted">
-                          View and manage registered gym members.
-                        </div>
-                      </div>
-
-                      <button className="refresh" onClick={loadDashboard}>
-                        Refresh
-                      </button>
-                    </div>
-
+                {showAddMember && (
+                  <form className="form-grid" onSubmit={addMember}>
                     <input
-                      className="member-search"
                       type="text"
-                      placeholder="Search by name, email, or contact number..."
-                      value={searchMember}
-                      onChange={(e) => setSearchMember(e.target.value)}
+                      placeholder="Member Full Name"
+                      value={newMemberName}
+                      onChange={(e) => setNewMemberName(e.target.value)}
+                      required
                     />
 
-                    <div className="muted" style={{ marginBottom: 15 }}>
-                      Showing {filteredMembers.length} of {(data.members || []).length} members
-                    </div>
+                    <input
+                      type="email"
+                      placeholder="Member Email Address"
+                      value={newMemberEmail}
+                      onChange={(e) => setNewMemberEmail(e.target.value)}
+                      required
+                    />
 
-                    {filteredMembers.length === 0 ? (
-                      <div className="empty">
-                        No members found.
-                      </div>
-                    ) : (
-                      <div className="table-wrap">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>ID</th>
-                              <th>FULL NAME</th>
-                              <th>EMAIL</th>
-                              <th>CONTACT NUMBER</th>
-                              <th>JOIN DATE</th>
-                              <th>STATUS</th>
-                              <th>ACTION</th>
-                            </tr>
-                          </thead>
+                    <input
+                      type="tel"
+                      placeholder="Contact Number (Optional)"
+                      value={newMemberContact}
+                      onChange={(e) => setNewMemberContact(e.target.value)}
+                    />
 
-                          <tbody>
-                            {filteredMembers.map((member) => (
-                              <tr key={member.id}>
-                                <td>{member.id}</td>
-                                <td>{member.full_name}</td>
-                                <td>{member.email || "—"}</td>
-
-                                <td>
-                                  {editingMember === member.id ? (
-                                    <input
-                                      className="member-edit"
-                                      type="tel"
-                                      placeholder="Contact number"
-                                      value={editContact}
-                                      onChange={(e) => setEditContact(e.target.value)}
-                                    />
-                                  ) : (
-                                    member.contact_number || "Not provided"
-                                  )}
-                                </td>
-
-                                <td>{member.join_date}</td>
-
-                                <td>
-                                  <span className="status">
-                                    {member.status}
-                                  </span>
-                                </td>
-
-                                <td>
-                                  {editingMember === member.id ? (
-                                    <>
-                                      <button
-                                        className="refresh"
-                                        disabled={saving}
-                                        onClick={() => saveMemberContact(member)}
-                                      >
-                                        {saving ? "Saving..." : "Save"}
-                                      </button>
-
-                                      <button
-                                        className="secondary"
-                                        disabled={saving}
-                                        onClick={() => {
-                                          setEditingMember(null);
-                                          setEditContact("");
-                                        }}
-                                      >
-                                        Cancel
-                                      </button>
-                                    </>
-                                  ) : (
-                                    <button
-                                      className="refresh"
-                                      onClick={() => {
-                                        setEditingMember(member.id);
-                                        setEditContact(member.contact_number || "");
-                                        setError("");
-                                        setSuccess("");
-                                      }}
-                                    >
-                                      Edit Contact
-                                    </button>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </section>
-
-                  <section className="panel">
-                    <div className="panel-head">
-                      <div>
-                        <h2>Member Registration</h2>
-                        <p className="muted">
-                          Send an invitation to a new member using their email address.
-                        </p>
-                      </div>
-
-                      <button
-                        className="refresh"
-                        type="button"
-                        onClick={() => {
-                          setShowAddMember((current) => !current);
-                          setError("");
-                          setSuccess("");
-                        }}
-                      >
-                        {showAddMember ? "Close Form" : "Add Member"}
-                      </button>
-                    </div>
-
-                    {showAddMember && (
-                      <form className="form-grid" onSubmit={addMember}>
-                        <input
-                          type="text"
-                          placeholder="Member Full Name"
-                          value={newMemberName}
-                          onChange={(e) => setNewMemberName(e.target.value)}
-                          required
-                        />
-
-                        <input
-                          type="email"
-                          placeholder="Member Email Address"
-                          value={newMemberEmail}
-                          onChange={(e) => setNewMemberEmail(e.target.value)}
-                          required
-                        />
-
-                        <input
-                          type="tel"
-                          placeholder="Contact Number (Optional)"
-                          value={newMemberContact}
-                          onChange={(e) => setNewMemberContact(e.target.value)}
-                        />
-
-                        <button
-                          className="refresh"
-                          type="submit"
-                          disabled={saving}
-                        >
-                          {saving ? "Sending Invitation..." : "Send Member Invitation"}
-                        </button>
-
-                        <p className="muted">
-                          The member will receive an email invitation to finish setting up
-                          their account and create their own password.
-                        </p>
-                      </form>
-                    )}
-                  </section>
-                </>
-              ) : (
-                <section className="panel">
-                  <div className="panel-head">
-                    <div>
-                      <h2>{active} Records</h2>
-                      <div className="muted">
-                        Total records: {selectedRows.length}
-                      </div>
-                    </div>
-
-                    <button className="refresh" onClick={loadDashboard}>
-                      Refresh
+                    <button
+                      className="refresh"
+                      type="submit"
+                      disabled={saving}
+                    >
+                      {saving ? "Sending Invitation..." : "Send Member Invitation"}
                     </button>
-                  </div>
 
-                  {selectedRows.length === 0 ? (
-                    <div className="empty">
-                      No records found in this section.
-                    </div>
-                  ) : (
-                    <div className="table-wrap">
-                      <table>
-                        <thead>
-                          <tr>
-                            {Object.keys(selectedRows[0]).map((key) => (
-                              <th key={key}>{key.replaceAll("_", " ")}</th>
-                            ))}
-                          </tr>
-                        </thead>
-
-                        <tbody>
-                          {selectedRows.map((row, index) => (
-                            <tr key={row.id ?? index}>
-                              {Object.keys(selectedRows[0]).map((key) => (
-                                <td key={key}>
-                                  {row[key] === null
-                                    ? "—"
-                                    : typeof row[key] === "object"
-                                    ? JSON.stringify(row[key])
-                                    : String(row[key])}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
-              )}
+                    <p className="muted">
+                      The member will receive an email invitation to finish setting up
+                      their account and create their own password.
+                    </p>
+                  </form>
+                )}
+              </section>
             </>
+          ) : (
+            <section className="panel">
+              <div className="panel-head">
+                <div>
+                  <h2>{active} Records</h2>
+                  <div className="muted">
+                    Total records: {selectedRows.length}
+                  </div>
+                </div>
+
+                <button className="refresh" onClick={loadDashboard}>
+                  Refresh
+                </button>
+              </div>
+
+              {selectedRows.length === 0 ? (
+                <div className="empty">
+                  No records found in this section.
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        {Object.keys(selectedRows[0]).map((key) => (
+                          <th key={key}>{key.replaceAll("_", " ")}</th>
+                        ))}
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {selectedRows.map((row, index) => (
+                        <tr key={row.id ?? index}>
+                          {Object.keys(selectedRows[0]).map((key) => (
+                            <td key={key}>
+                              {row[key] === null
+                                ? "—"
+                                : typeof row[key] === "object"
+                                ? JSON.stringify(row[key])
+                                : String(row[key])}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           )}
         </main>
       </div>
