@@ -8,7 +8,8 @@ FitTrack is a gym management web application developed using React, Vite, Supaba
 
 ## 2. Live Website
 
-https://fittrack-gym-gg3l-g6giqcymf-felinopelit4-7874.vercel.app/
+https://fittrack-gym-gg3l.vercel.app/
+
 
 ## 3. Features
 

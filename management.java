@@ -1,3 +1,7 @@
+import java.lang.reflect.Member;
+
+import javax.print.attribute.standard.MediaSize.Other;
+
 @@ -1,16 +1,122 @@
 # React + Vite
 # FITTRACK – Gym Management System
@@ -114,7 +118,7 @@ Review the SQL file carefully before using it in another database. It is a recon
 
 The application is deployed using Vercel.
 
-Live Website: https://fittrack-gym-jade.vercel.app
+Live Website: https://fittrack-gym-gg3l.vercel.app/
 
 The project includes a `vercel.json` configuration for single-page application routing.
 
