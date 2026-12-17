@@ -404,6 +404,13 @@
     const [scheduleStartTime, setScheduleStartTime] = useState("");
     const [scheduleEndTime, setScheduleEndTime] = useState("");
     const [scheduleCapacity, setScheduleCapacity] = useState("20");
+    const [showWorkoutForm, setShowWorkoutForm] = useState(false);
+    const [workoutMemberId, setWorkoutMemberId] = useState("");
+    const [workoutType, setWorkoutType] = useState("");
+    const [workoutWeight, setWorkoutWeight] = useState("");
+    const [workoutDuration, setWorkoutDuration] = useState("");
+    const [workoutDate, setWorkoutDate] = useState(getLocalDate());
+    const [workoutNotes, setWorkoutNotes] = useState("");
 
     async function handleLogout() {
       if (onLogout) {
@@ -1079,32 +1086,98 @@
       setSuccess("");
     }
 
-    async function deleteSchedule(schedule) {
-      const confirmed = window.confirm(
-        "Delete this schedule? This action cannot be undone."
-      );
-      if (!confirmed) return;
+    
 
-      setError("");
-      setSuccess("");
-      setSaving(true);
+async function deleteSchedule(schedule) {
+  const confirmed = window.confirm(
+    `Delete this schedule and all its related bookings?\n\n` +
+    `Schedule ID: ${schedule.id}\n\n` +
+    `All bookings connected to this schedule will also be deleted.`
+  );
 
-      try {
-        const { error: deleteError } = await supabase
-          .from("class_schedules")
-          .delete()
-          .eq("id", schedule.id);
+  if (!confirmed) return;
 
-        if (deleteError) throw deleteError;
+  setError("");
+  setSuccess("");
+  setSaving(true);
 
-        setSuccess("Schedule successfully deleted!");
-        await loadDashboard();
-      } catch (err) {
-        setError(err.message || "Unable to delete schedule.");
-      } finally {
-        setSaving(false);
+  try {
+    const { data, error: deleteError } = await supabase.rpc(
+      "delete_schedule_with_bookings",
+      {
+        p_schedule_id: schedule.id,
       }
-    }
+    );
+
+    if (deleteError) throw deleteError;
+
+    setSuccess(
+      `Schedule and ${data.deleted_bookings} related booking(s) successfully deleted!`
+    );
+
+    await loadDashboard();
+  } catch (err) {
+    setError(err.message || "Unable to delete schedule.");
+  } finally {
+    setSaving(false);
+  }
+}
+
+async function saveWorkout(e) {
+  e.preventDefault();
+  setError("");
+  setSuccess("");
+
+  if (!workoutMemberId || !workoutType.trim() || !workoutDate) {
+    setError("Please complete the member, workout type, and workout date.");
+    return;
+  }
+
+  if (workoutWeight !== "" && Number(workoutWeight) < 0) {
+    setError("Weight cannot be negative.");
+    return;
+  }
+
+  if (workoutDuration !== "" && Number(workoutDuration) <= 0) {
+    setError("Duration must be greater than zero.");
+    return;
+  }
+
+  setSaving(true);
+
+  try {
+    const workoutDetails = {
+      member_id: Number(workoutMemberId),
+      workout_type: workoutType.trim(),
+      weight_kg: workoutWeight === "" ? null : Number(workoutWeight),
+      duration_minutes: workoutDuration === "" ? null : Number(workoutDuration),
+      workout_date: workoutDate,
+      notes: workoutNotes.trim() || null,
+    };
+
+    const { error: workoutError } = await supabase
+      .from("workout_progress")
+      .insert(workoutDetails);
+
+    if (workoutError) throw workoutError;
+
+    setWorkoutMemberId("");
+    setWorkoutType("");
+    setWorkoutWeight("");
+    setWorkoutDuration("");
+    setWorkoutDate(getLocalDate());
+    setWorkoutNotes("");
+    setShowWorkoutForm(false);
+
+    setSuccess("Workout successfully saved!");
+    await loadDashboard();
+  } catch (err) {
+    setError(err.message || "Unable to save workout.");
+  } finally {
+    setSaving(false);
+  }
+}
+
 
     useEffect(() => {
       loadDashboard();
@@ -2503,6 +2576,168 @@
                   )}
                 </section>
               </>
+            
+            ) : active === "Workouts" ? (
+              <>
+                <section className="panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Workout Management</h2>
+                      <div className="muted">
+                        Record workout progress for gym members.
+                      </div>
+                    </div>
+
+                    <button
+                      className="refresh"
+                      type="button"
+                      onClick={() => {
+                        setShowWorkoutForm((current) => !current);
+                        setError("");
+                        setSuccess("");
+                      }}
+                    >
+                      {showWorkoutForm ? "Close Form" : "Add Workout"}
+                    </button>
+                  </div>
+
+                  {showWorkoutForm && (
+                    <form className="form-grid" onSubmit={saveWorkout}>
+                      <label className="muted">Select Member</label>
+                      <select
+                        value={workoutMemberId}
+                        onChange={(e) => setWorkoutMemberId(e.target.value)}
+                        required
+                      >
+                        <option value="">Select Member</option>
+                        {(data.members || []).map((member) => (
+                          <option key={member.id} value={member.id}>
+                            {member.full_name} — {member.email}
+                          </option>
+                        ))}
+                      </select>
+
+                      <label className="muted">Workout Type</label>
+                      <input
+                        type="text"
+                        placeholder="Example: Chest, Shoulders, Triceps"
+                        value={workoutType}
+                        onChange={(e) => setWorkoutType(e.target.value)}
+                        required
+                      />
+
+                      <label className="muted">Weight (kg) - Optional</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.1"
+                        placeholder="Weight in kilograms"
+                        value={workoutWeight}
+                        onChange={(e) => setWorkoutWeight(e.target.value)}
+                      />
+
+                      <label className="muted">Duration (minutes) - Optional</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        placeholder="Workout duration"
+                        value={workoutDuration}
+                        onChange={(e) => setWorkoutDuration(e.target.value)}
+                      />
+
+                      <label className="muted">Workout Date</label>
+                      <input
+                        type="date"
+                        value={workoutDate}
+                        onChange={(e) => setWorkoutDate(e.target.value)}
+                        required
+                      />
+
+                      <label className="muted">Notes - Optional</label>
+                      <input
+                        type="text"
+                        placeholder="Additional workout notes"
+                        value={workoutNotes}
+                        onChange={(e) => setWorkoutNotes(e.target.value)}
+                      />
+
+                      <button
+                        className="refresh"
+                        type="submit"
+                        disabled={saving}
+                      >
+                        {saving ? "Saving Workout..." : "Save Workout"}
+                      </button>
+                    </form>
+                  )}
+                </section>
+
+                <section className="panel">
+                  <div className="panel-head">
+                    <div>
+                      <h2>Workout Records</h2>
+                      <div className="muted">
+                        Total workouts: {selectedRows.length}
+                      </div>
+                    </div>
+
+                    <button
+                      className="refresh"
+                      type="button"
+                      onClick={loadDashboard}
+                      disabled={loading}
+                    >
+                      Refresh
+                    </button>
+                  </div>
+
+                  {selectedRows.length === 0 ? (
+                    <div className="empty">
+                      No workout records found. Click Add Workout to create one.
+                    </div>
+                  ) : (
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>ID</th>
+                            <th>MEMBER</th>
+                            <th>WORKOUT TYPE</th>
+                            <th>WEIGHT (KG)</th>
+                            <th>DURATION (MIN)</th>
+                            <th>WORKOUT DATE</th>
+                            <th>NOTES</th>
+                          </tr>
+                        </thead>
+
+                        <tbody>
+                          {selectedRows.map((workout) => {
+                            const member = (data.members || []).find(
+                              (item) => item.id === workout.member_id
+                            );
+
+                            return (
+                              <tr key={workout.id}>
+                                <td>{workout.id}</td>
+                                <td>
+                                  {member?.full_name ||
+                                    `Member #${workout.member_id}`}
+                                </td>
+                                <td>{workout.workout_type}</td>
+                                <td>{workout.weight_kg ?? "—"}</td>
+                                <td>{workout.duration_minutes ?? "—"}</td>
+                                <td>{workout.workout_date}</td>
+                                <td>{workout.notes || "—"}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </>
             ) : (
               <section className="panel">
                 <div className="panel-head">
@@ -2552,7 +2787,7 @@
                   </div>
                 )}
               </section>
-            )}
+            )}      
           </main>
         </div>
       </>
