@@ -15,14 +15,16 @@ function App() {
   useEffect(() => {
     let mounted = true;
 
-    const isInviteLink = () => {
-      const hash = window.location.hash;
-      const params = new URLSearchParams(hash.replace(/^#/, ""));
+    const getLinkType = () => {
+      const hashParams = new URLSearchParams(
+        window.location.hash.replace(/^#/, "")
+      );
+
       const queryParams = new URLSearchParams(window.location.search);
 
       return (
-        params.get("type") === "invite" ||
-        queryParams.get("type") === "invite"
+        hashParams.get("type") ||
+        queryParams.get("type")
       );
     };
 
@@ -32,50 +34,44 @@ function App() {
       if (!mounted) return;
 
       const user = session?.user ?? null;
+      const linkType = getLinkType();
 
+      // Password recovery or invitation
       if (
-        event === "PASSWORD_RECOVERY" ||
-        (event === "SIGNED_IN" && isInviteLink())
+        user &&
+        (
+          event === "PASSWORD_RECOVERY" ||
+          linkType === "recovery" ||
+          linkType === "invite"
+        )
       ) {
         setCurrentUser(user);
         setIsSettingPassword(true);
+        setCheckingAuth(false);
         return;
       }
 
       setCurrentUser(user);
 
-      if (user && !isSettingPassword) {
+      if (user) {
         setPage("dashboard");
-      } else if (!user) {
+      } else {
+        setIsSettingPassword(false);
+
         setPage(currentPage =>
           currentPage === "dashboard" ? "home" : currentPage
         );
       }
+
+      // INITIAL_SESSION also completes the initial loading
+      if (event === "INITIAL_SESSION") {
+        setCheckingAuth(false);
+      }
+
+      if (event === "SIGNED_OUT") {
+        setIsSettingPassword(false);
+      }
     });
-
-    const checkSession = async () => {
-      const { data, error } = await supabase.auth.getSession();
-
-      if (!mounted) return;
-
-      if (error) {
-        console.error("Session error:", error.message);
-      }
-
-      const user = data.session?.user ?? null;
-
-      setCurrentUser(user);
-
-      if (user && isInviteLink()) {
-        setIsSettingPassword(true);
-      } else if (user) {
-        setPage("dashboard");
-      }
-
-      setCheckingAuth(false);
-    };
-
-    checkSession();
 
     return () => {
       mounted = false;
@@ -91,11 +87,13 @@ function App() {
 
   const handlePasswordComplete = () => {
     setIsSettingPassword(false);
+
     window.history.replaceState(
       {},
       document.title,
       window.location.pathname
     );
+
     setPage("dashboard");
   };
 

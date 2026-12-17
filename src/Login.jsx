@@ -14,7 +14,7 @@ function Login({ onLogin, onBack, onRegister }) {
       alert("Please enter your email and password!");
       return;
     }
-
+    
     setLoading(true);
 
     try {

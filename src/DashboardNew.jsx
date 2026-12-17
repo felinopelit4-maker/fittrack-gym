@@ -12,7 +12,7 @@
     { name: "Bookings", icon: "▣", table: "bookings" },
     { name: "Workouts", icon: "♥", table: "workout_progress" },
     { name: "Plans", icon: "◈", table: "membership_plans" },
-  ];
+  ]; 
 
   function getLocalDate() {
     const date = new Date();
@@ -2556,5 +2556,5 @@
           </main>
         </div>
       </>
-    );
-  }
+   );
+  }                                                                                                         n
