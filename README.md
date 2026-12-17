@@ -2,15 +2,15 @@
 
 A web-based Gym Management System designed to help administrators manage gym operations and allow members to access their fitness information.
 
-## Project Overview
+## 1. Project Overview
 
-FitTrack is a gym management web application developed using React, Vite, and Supabase. It provides tools for managing gym members, trainers, fitness classes, schedules, memberships, bookings, workout progress, and membership plans.
+FitTrack is a gym management web application developed using React, Vite, Supabase, and PostgreSQL. It provides tools for managing gym members, trainers, fitness classes, schedules, memberships, bookings, workout progress, and membership plans.
 
-## Live Website
+## 2. Live Website
 
-https://fittrack-gym-jade.vercel.app
+https://fittrack-gym-gg3l-g6giqcymf-felinopelit4-7874.vercel.app/
 
-## Features
+## 3. Features
 
 ### Administrator Features
 - Admin dashboard and database overview
@@ -21,7 +21,7 @@ https://fittrack-gym-jade.vercel.app
 - Membership enrollment
 - Booking records
 - Workout progress records
-- Membership plan creation
+- Membership plan management
 
 ### Member Features
 - Member profile
@@ -38,7 +38,7 @@ https://fittrack-gym-jade.vercel.app
 - Database integration
 - Responsive layout
 
-## Technologies Used
+## 4. Technologies Used
 
 - React
 - Vite
@@ -49,27 +49,27 @@ https://fittrack-gym-jade.vercel.app
 - Git and GitHub
 - Vercel
 
-## Installation and Setup
+## 5. Installation and Setup
 
-### 1. Clone the Repository
+### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/felinopelit4-maker/fittrack-gym.git
 ```
 
-### 2. Open the Project Folder
+### Step 2: Open the Project Folder
 
 ```bash
 cd fittrack-gym
 ```
 
-### 3. Install Dependencies
+### Step 3: Install Dependencies
 
 ```bash
 npm install
 ```
 
-### 4. Configure Environment Variables
+### Step 4: Configure Environment Variables
 
 Create a `.env.local` file in the project root and add:
 
@@ -82,7 +82,7 @@ Replace the placeholder values with your own Supabase project URL and publishabl
 
 Do not upload private keys or service role keys to GitHub.
 
-### 5. Run the Development Server
+### Step 5: Run the Development Server
 
 ```bash
 npm run dev
@@ -90,9 +90,11 @@ npm run dev
 
 Open the local address displayed in your terminal, usually:
 
+```text
 http://localhost:5173
+```
 
-## Supabase Database
+## 6. Supabase Database
 
 FitTrack uses Supabase for authentication and database storage.
 
@@ -100,23 +102,24 @@ The project includes a `supabase/schema.sql` reference file containing reconstru
 
 Review the SQL file carefully before using it in another database. It is a reconstructed reference, not an exact database backup.
 
-## Deployment
+## 7. Deployment
 
 The application is deployed using Vercel.
 
-Live Website: https://fittrack-gym-jade.vercel.app
+Live Website:
 
-The project includes a `vercel.json` configuration for single-page application routing.
+https://fittrack-gym-gg3l-g6giqcymf-felinopelit4-7874.vercel.app/
 
-## GitHub Repository
+## 8. GitHub Repository
 
 https://github.com/felinopelit4-maker/fittrack-gym
 
-## Project Purpose
+## 9. Project Purpose
 
 The purpose of FitTrack is to provide a centralized system for managing gym operations, organizing membership information, handling class bookings, and monitoring member workout progress.
 
 ---
 
-**FITTRACK – Gym Management System**  
+**FITTRACK – Gym Management System**
+
 Developed as an academic project.
